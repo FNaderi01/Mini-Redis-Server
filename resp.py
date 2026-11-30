@@ -73,9 +73,12 @@ class MiniRESP:
     def _serialize_int(self, data : int) -> bytes:
         return b":" + str(data).encode() + self.CRLF
     
+    def serialize_error(self, data : str) -> bytes:
+        return self._serialize_error(data.encode("utf-8"))
+    
     def _serialize_error(self, data : bytes) -> bytes:
-        data.replace(b"/r", b" ")
-        data.replace(b"/n", b" ")
+        data = data.replace(b"\r", b" ")
+        data = data.replace(b"\n", b" ")
         return b"-ERR " + data + self.CRLF
 
     def serialize(self, cmd_type : CMD, result : bytes | int | None) -> bytes:

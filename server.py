@@ -15,18 +15,15 @@ def process_buffer(data : bytes, redis : MiniRedis, resp : MiniRESP) -> tuple[by
         except IncompleteRequest:
             return serRes, data, False
         except ProtocolError as pe:
-            msgBytes = str(pe).encode("utf-8")
-            serRes += resp._serialize_error(msgBytes)
+            serRes += resp.serialize_error(str(pe))
             return serRes, data, True
 
         try:
             res_type, res = redis.process_command(cmd)
         except ValueError as ve:
-            msgBytes = str(ve).encode("utf-8")
-            serRes += resp._serialize_error(msgBytes)
+            serRes += resp.serialize_error(str(ve))
         except TypeError as te:
-            msgBytes = str(te).encode("utf-8")
-            serRes += resp._serialize_error(msgBytes)
+            serRes += resp.serialize_error(str(te))
             return serRes, data, True
         else :
             serRes += resp.serialize(res_type, res)
@@ -34,49 +31,53 @@ def process_buffer(data : bytes, redis : MiniRedis, resp : MiniRESP) -> tuple[by
         data = data[idx:]
         if len(data) == 0 :
             break
-    
+
     return serRes, data, False
 
-def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
-    conn, addr = server.accept()
-    print(f"Connection from: {addr}")
-
+def handle_client(conn : socket.socket, addr,  redis : MiniRedis, resp : MiniRESP):
     data : bytes = b""
     serRes : bytes
 
-    while True:
-        try:
-            curData = conn.recv(1024)
-        except OSError as ose:
-            print(f"Socket error: {ose}")
-            break
-
-        if not curData:
-            print(f"Client {addr} diconnected")
-            break
-        data += curData
-
-        serRes, data, done = process_buffer(data, redis, resp)
-
-        if len(serRes) > 0:
+    with conn:
+        while True:
             try:
-                conn.sendall(serRes)
+                curData = conn.recv(1024)
             except OSError as ose:
-                print(f"Failed to send response: {ose}")
+                print(f"Socket error: {ose}")
                 break
 
-        if done:
-            break
+            if not curData:
+                print(f"Client {addr} diconnected")
+                break
+            data += curData
 
-    print("Recieved:", data)
-    conn.close()
+            serRes, data, done = process_buffer(data, redis, resp)
 
+            if len(serRes) > 0:
+                try:
+                    conn.sendall(serRes)
+                except OSError as ose:
+                    print(f"Failed to send response: {ose}")
+                    break
+
+            if done:
+                break
 
 def serve_forever(server : socket.socket, redis : MiniRedis, resp : MiniRESP) :
     while True:
-        handle_client(server, redis, resp)
+        try:
+            conn, addr = server.accept()
+        except OSError as e:
+            print(f"{e}")
+            break
+
+        try:
+            print(f"Connection from: {addr}")
+            handle_client(conn, addr, redis, resp)
+        except Exception as e:
+            print(f"Client error {e}")
     
-def main(host : str = "localhost", port : int = 6379) -> None :
+def serve(host : str = "localhost", port : int = 6379) -> None :
     myRedis = MiniRedis()
     myResp = MiniRESP()
     
@@ -90,7 +91,7 @@ def main(host : str = "localhost", port : int = 6379) -> None :
 def server_program():
     HOST = 'localhost'
     PORT = 6379
-    main(HOST, PORT)
+    serve(HOST, PORT)
 
 if __name__ == "__main__":
     server_program()
