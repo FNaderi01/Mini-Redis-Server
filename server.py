@@ -4,6 +4,22 @@ from resp import MiniRESP
 from resp import ProtocolError, IncompleteRequest
 
 
+def process_buffer(data : bytes, redis : MiniRedis, resp : MiniRESP) -> tuple[bytes, bytes, bool] :
+    serRes = b""
+    try:
+        while True:
+            cmd, idx = resp.parser(data)
+            res_type, res = redis.process_command(cmd)
+            temp = resp.serialize(res_type, res)
+            serRes += (temp)
+            data = data[idx:]
+            if len(data) == 0 :
+                break
+    except IncompleteRequest:
+        pass
+    
+    return serRes, data, False
+
 def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
     conn, addr = server.accept()
         
@@ -14,28 +30,18 @@ def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
     idx = 0
     while True:
         curData = conn.recv(1024)
-        print(curData)
         if not curData:
             print(f"Client {addr} diconnected")
             break
         data += curData
-        serRes = b""
-        try:
-            while True:
-                cmd, idx = resp.parser(data)
-                res_type, res = redis.process_command(cmd)
-                temp = resp.serialize(res_type, res)
-                serRes += (temp)
-                data = data[idx:]
-                if(len(data) == 0):
-                    break
 
-        except IncompleteRequest:
-            pass
+        serRes, data, done = process_buffer(data, redis, resp)
 
         if len(serRes) > 0:
             conn.sendall(serRes)
 
+        if done :
+            break
 
     print("Recieved:", data)
 
