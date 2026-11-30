@@ -17,7 +17,7 @@ class MiniRESP:
         if idx >= len(data):
             raise IncompleteRequest("Missing header")
 
-        if not data[idx:].startswith(prefix):
+        if not data.startswith(prefix, idx):
             raise ProtocolError(f"Expected {what} ({prefix!r}), got {data[idx:idx + len(prefix)]!r}")
         end = data.find(self.CRLF, idx)
         if end == -1:
@@ -75,8 +75,7 @@ class MiniRESP:
     
     def _serialize_error(self, data : bytes) -> bytes:
         return b"-ERR " + data + self.CRLF
-        
-    
+
     def serialize(self, cmd_type : CMD, result : bytes | int | None) -> bytes:
         match cmd_type:
             case CMD.GET:
