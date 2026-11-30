@@ -45,7 +45,12 @@ def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
     serRes : bytes
 
     while True:
-        curData = conn.recv(1024)
+        try:
+            curData = conn.recv(1024)
+        except OSError as ose:
+            print(f"Socket error: {ose}")
+            break
+
         if not curData:
             print(f"Client {addr} diconnected")
             break
@@ -60,6 +65,7 @@ def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
             break
 
     print("Recieved:", data)
+    conn.close()
 
 
 def serve_forever(server : socket.socket, redis : MiniRedis, resp : MiniRESP) :
