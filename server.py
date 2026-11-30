@@ -24,6 +24,10 @@ def process_buffer(data : bytes, redis : MiniRedis, resp : MiniRESP) -> tuple[by
         except ValueError as ve:
             msgBytes = str(ve).encode("utf-8")
             serRes += resp._serialize_error(msgBytes)
+        except TypeError as te:
+            msgBytes = str(te).encode("utf-8")
+            serRes += resp._serialize_error(msgBytes)
+            return serRes, data, True
         else :
             serRes += resp.serialize(res_type, res)
 
