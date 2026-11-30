@@ -59,7 +59,11 @@ def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
         serRes, data, done = process_buffer(data, redis, resp)
 
         if len(serRes) > 0:
-            conn.sendall(serRes)
+            try:
+                conn.sendall(serRes)
+            except OSError as ose:
+                print(f"Failed to send response: {ose}")
+                break
 
         if done:
             break
