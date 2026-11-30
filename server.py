@@ -6,28 +6,40 @@ from resp import ProtocolError, IncompleteRequest
 
 def process_buffer(data : bytes, redis : MiniRedis, resp : MiniRESP) -> tuple[bytes, bytes, bool] :
     serRes = b""
-    try:
-        while True:
+    cmd : list[bytes]
+    idx : int
+
+    while True:
+        try:
             cmd, idx = resp.parser(data)
+        except IncompleteRequest:
+            return serRes, data, False
+        except ProtocolError as pe:
+            msgBytes = str(pe).encode("utf-8")
+            serRes += resp._serialize_error(msgBytes)
+            return serRes, data, True
+
+        try:
             res_type, res = redis.process_command(cmd)
-            temp = resp.serialize(res_type, res)
-            serRes += (temp)
-            data = data[idx:]
-            if len(data) == 0 :
-                break
-    except IncompleteRequest:
-        pass
+        except ValueError as ve:
+            msgBytes = str(ve).encode("utf-8")
+            serRes += resp._serialize_error(msgBytes)
+        else :
+            serRes += resp.serialize(res_type, res)
+
+        data = data[idx:]
+        if len(data) == 0 :
+            break
     
     return serRes, data, False
 
 def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
     conn, addr = server.accept()
-        
     print(f"Connection from: {addr}")
 
     data : bytes = b""
     serRes : bytes
-    idx = 0
+
     while True:
         curData = conn.recv(1024)
         if not curData:
@@ -40,7 +52,7 @@ def handle_client(server : socket.socket, redis : MiniRedis, resp : MiniRESP):
         if len(serRes) > 0:
             conn.sendall(serRes)
 
-        if done :
+        if done:
             break
 
     print("Recieved:", data)
