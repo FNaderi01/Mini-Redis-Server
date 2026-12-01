@@ -86,11 +86,11 @@ def serve(host : str = "localhost", port : int = 6379) -> None :
     myRedis = MiniRedis()
     myResp = MiniRESP()
     
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind((host, port))
-    server.listen(1)
-    
-    serve_forever(server, myRedis, myResp)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server :
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((host, port))
+        server.listen(1)
+        serve_forever(server, myRedis, myResp)
 
 
 def server_program():
