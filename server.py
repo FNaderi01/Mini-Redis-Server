@@ -61,6 +61,11 @@ def handle_client(conn : socket.socket, addr,  redis : MiniRedis, resp : MiniRES
                     break
 
             if done:
+                # Best-effort error delivery: send end-of-stream right after the replies
+                try:
+                    conn.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
                 break
 
 def serve_forever(server : socket.socket, redis : MiniRedis, resp : MiniRESP) :
