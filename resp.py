@@ -10,8 +10,13 @@ class IncompleteRequest(Exception):
 class MiniRESP:
     CRLF = b"\r\n"
     NULL_BULK_STR = b"$-1" + CRLF
-    def __init__(self):
-        pass
+    def __init__(self, max_bulk_len : int | None = None, max_array_len : int | None = None,
+                 max_header_len : int | None = None):
+        """Limits are optional; None means unlimited. Violations raise ProtocolError
+        as soon as the offending header is seen, before its payload arrives."""
+        self.max_bulk_len = max_bulk_len
+        self.max_array_len = max_array_len
+        self.max_header_len = max_header_len  # header line length, excluding CRLF
     
     def _read_line(self, idx : int, data : bytes, prefix : bytes, what : str) -> tuple[bytes, int]:
         if idx >= len(data):
@@ -19,21 +24,32 @@ class MiniRESP:
 
         if not data.startswith(prefix, idx):
             raise ProtocolError(f"Expected {what} ({prefix!r}), got {data[idx:idx + len(prefix)]!r}")
-        end = data.find(self.CRLF, idx)
+
+        if self.max_header_len is None:
+            end = data.find(self.CRLF, idx)
+        else:
+            # Bounded search: a valid header's CRLF must start within max_header_len bytes.
+            search_end = idx + self.max_header_len + len(self.CRLF)
+            end = data.find(self.CRLF, idx, search_end)
+            if end == -1 and len(data) >= search_end:
+                raise ProtocolError(f"{what} header exceeds {self.max_header_len} bytes")
         if end == -1:
             raise IncompleteRequest("Line not terminated yet")
         
         return data[idx: end], end + len(self.CRLF)
     
-    def _parse_len(self, line : bytes, prefix : bytes, what : str) -> int :
+    def _parse_len(self, line : bytes, prefix : bytes, what : str, max_value : int | None = None) -> int :
         digits = line[len(prefix):]
         if not digits.isdigit() :
             raise ProtocolError(f"Invalid {what} length: {digits!r}")
-        return int(digits)
+        value = int(digits)
+        if max_value is not None and value > max_value:
+            raise ProtocolError(f"{what} length {value} exceeds limit of {max_value}")
+        return value
 
     def _read_bulk_string(self, idx : int, data : bytes) -> tuple[bytes, int]:
         header, idx = self._read_line(idx, data, b"$", "Bulk string")
-        strLen = self._parse_len(header, b"$", "Bulk string")
+        strLen = self._parse_len(header, b"$", "Bulk string", self.max_bulk_len)
         
         end = idx + strLen
         if len(data) < end:
@@ -54,7 +70,7 @@ class MiniRESP:
             raise IncompleteRequest("Empty buffer")
 
         header, idx = self._read_line(idx, data, b"*", "*")
-        arrLength = self._parse_len(header, b"*", "Array")
+        arrLength = self._parse_len(header, b"*", "Array", self.max_array_len)
 
         ans = []
         for _ in range(arrLength) :
