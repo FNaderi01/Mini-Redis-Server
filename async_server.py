@@ -8,13 +8,11 @@
   and the explicit asyncio.sleep(0) after each batch.
 """
 import asyncio
-import logging
 from dataclasses import dataclass
 
 from main import MiniRedis
 from resp import IncompleteRequest, MiniRESP, ProtocolError
 
-log = logging.getLogger("async_server")
 
 MAX_CLIENTS_ERROR = b"-ERR max number of clients reached\r\n"
 
@@ -76,7 +74,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
         while not close:
             chunk = await reader.read(limits.read_size)
             if not chunk:
-                log.info("client %s disconnected", peer)
+                print(f"Client {peer} disconnected")
                 break
             buffer += chunk
 
@@ -105,9 +103,9 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
             await asyncio.sleep(0)              # fairness: let other clients run
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError) as e:
-        log.info("client %s connection lost: %s", peer, e)
-    except Exception:
-        log.exception("unexpected error for client %s", peer)
+        print(f"Client {peer} connection lost: {e}")
+    except Exception as e:
+        print(f"Unexpected error for client {peer}: {e!r}")
     finally:
         await _close_writer(writer, send_eof=close)
 
@@ -124,7 +122,7 @@ async def start_server(host: str = "localhost", port: int = 6379, *, limits: Lim
     async def on_connect(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         nonlocal active
         if active >= limits.max_clients:
-            log.warning("rejecting %s: max clients reached", writer.get_extra_info("peername"))
+            print(f"Rejecting {writer.get_extra_info('peername')}: max clients reached")
             try:
                 writer.write(MAX_CLIENTS_ERROR)
                 await writer.drain()
@@ -134,7 +132,7 @@ async def start_server(host: str = "localhost", port: int = 6379, *, limits: Lim
             return
         active += 1
         try:
-            log.info("connection from %s", writer.get_extra_info("peername"))
+            print(f"Connection from: {writer.get_extra_info('peername')}")
             await handle_client(reader, writer, redis, resp, limits)
         finally:
             active -= 1
@@ -146,13 +144,12 @@ async def start_server(host: str = "localhost", port: int = 6379, *, limits: Lim
 
 async def main(host: str = "localhost", port: int = 6379, limits: Limits = Limits()) -> None:
     server = await start_server(host, port, limits=limits)
-    log.info("listening on %s", ", ".join(str(s.getsockname()) for s in server.sockets))
+    print("Listening on", ", ".join(str(s.getsockname()) for s in server.sockets))
     async with server:
         await server.serve_forever()
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
